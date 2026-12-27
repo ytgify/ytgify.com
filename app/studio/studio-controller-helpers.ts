@@ -1,4 +1,5 @@
 import { studioDurationBucket, studioFileSizeBucket, trackStudioEvent } from '@/lib/studio/analytics';
+import type { StudioInputSource } from '@/lib/studio/analytics';
 import { STUDIO_MAX_EXPORT_DURATION_SECONDS } from '@/lib/studio/constants';
 import type {
   StudioError,
@@ -37,6 +38,7 @@ export function trackExportStarted(
   trim: StudioTrimSelection,
   settings: StudioOutputSettings,
   captions: boolean,
+  inputSource: StudioInputSource,
 ) {
   trackStudioEvent('studio_export_started', {
     size_target: settings.sizeTarget,
@@ -46,6 +48,7 @@ export function trackExportStarted(
     output_resolution: settings.resolution,
     output_encoder: 'gifenc',
     captions_enabled: captions,
+    input_source: inputSource,
   });
 }
 
@@ -53,6 +56,7 @@ export function trackExportSucceeded(
   exported: Omit<StudioExportResult, 'url'>,
   settings: StudioOutputSettings,
   captions: boolean,
+  inputSource: StudioInputSource,
 ) {
   trackStudioEvent('studio_export_succeeded', {
     size_target: settings.sizeTarget,
@@ -63,6 +67,7 @@ export function trackExportSucceeded(
     output_encoder: exported.encoder,
     captions_enabled: captions,
     output_file_size_bucket: studioFileSizeBucket(exported.fileSize),
+    input_source: inputSource,
   });
 }
 
@@ -71,6 +76,7 @@ export function trackExportFailed(
   trim: StudioTrimSelection,
   settings: StudioOutputSettings,
   captions: boolean,
+  inputSource: StudioInputSource,
 ) {
   trackStudioEvent('studio_export_failed', {
     size_target: settings.sizeTarget,
@@ -80,5 +86,6 @@ export function trackExportFailed(
     output_resolution: settings.resolution,
     output_encoder: 'gifenc',
     captions_enabled: captions,
+    input_source: inputSource,
   });
 }

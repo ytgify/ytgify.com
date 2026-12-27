@@ -55,10 +55,16 @@ test('exports and downloads a bounded segment six minutes into a real source wit
   expect(gif.length).toBeLessThanOrEqual(5 * 1048576);
   const success = await events(page, 'studio_export_succeeded');
   expect(success).toEqual([
-    expect.objectContaining({ size_target: 5, size_target_outcome: 'met', output_duration: 3, captions_enabled: true }),
+    expect.objectContaining({
+      size_target: 5,
+      size_target_outcome: 'met',
+      output_duration: 3,
+      captions_enabled: true,
+      input_source: 'user_file',
+    }),
   ]);
   expect(await events(page, 'studio_download_clicked')).toEqual([
-    expect.objectContaining({ size_target: 5, size_target_outcome: 'met' }),
+    expect.objectContaining({ size_target: 5, size_target_outcome: 'met', input_source: 'user_file' }),
   ]);
   expect(await events(page, 'studio_upload_loaded')).toEqual([
     expect.objectContaining({ source_duration_bucket: '5-10m' }),
@@ -126,7 +132,7 @@ test('mobile navigation and hero record placement on the clean converter link', 
     await expect(link).toHaveAttribute('href', '/video-to-gif');
     await link.press('Enter');
     await expect(page).toHaveURL('/video-to-gif');
-    await expect(page.getByRole('button', { name: 'Choose video' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Choose a video' })).toBeVisible();
     await expect.poll(() => events(page, 'studio_entry_clicked')).toEqual([{ entry_point: entry }]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   }
@@ -154,7 +160,7 @@ test('mobile homepage path reaches a real GIF download', async ({ page }, testIn
   await page.goto('/');
   await page.getByRole('link', { name: 'Open free converter' }).click();
   const fileChooser = page.waitForEvent('filechooser');
-  await page.getByRole('button', { name: 'Choose video' }).click();
+  await page.getByRole('button', { name: 'Choose a video' }).click();
   await (await fileChooser).setFiles('tests/fixtures/bob-ross-15s.webm');
   await expect(page.getByRole('heading', { name: 'Select Your Perfect Moment' })).toBeVisible();
   await page.getByRole('button', { name: '3s', exact: true }).click();
@@ -179,7 +185,10 @@ for (const viewport of [
   test(`choose video is immediately reachable at ${viewport.width}px and opens a real fixture`, async ({ page }) => {
     await page.setViewportSize(viewport);
     await page.goto('/video-to-gif');
-    const choose = page.getByRole('button', { name: 'Choose video', exact: true });
+    const choose = page.getByRole('button', {
+      name: viewport.width < 640 ? 'Choose a video' : 'Choose video',
+      exact: true,
+    });
     await expect(choose).toBeInViewport({ ratio: 1 });
     const bounds = await choose.boundingBox();
     expect(bounds!.height).toBeGreaterThanOrEqual(44);
@@ -197,6 +206,57 @@ for (const viewport of [
     expect(await events(page, 'studio_upload_loaded')).toHaveLength(1);
   });
 }
+
+test('mobile sample exports a real GIF without entering the personal-file funnel', async ({ page }, testInfo) => {
+  test.setTimeout(90000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/video-to-gif');
+  await expect(page.getByRole('button', { name: 'Choose a video' })).toBeInViewport();
+  await page.getByRole('button', { name: /Try a sample/ }).click();
+  await expect(page.getByRole('heading', { name: 'Select Your Perfect Moment' })).toBeVisible({ timeout: 15000 });
+  expect(await events(page, 'studio_sample_selected')).toEqual([{}]);
+  expect(await events(page, 'studio_sample_loaded')).toEqual([
+    expect.objectContaining({ file_type: 'webm', source_duration_bucket: '11-30s' }),
+  ]);
+  expect(await events(page, 'studio_file_picker_opened')).toEqual([]);
+  expect(await events(page, 'studio_upload_started')).toEqual([]);
+  expect(await events(page, 'studio_upload_loaded')).toEqual([]);
+
+  await page.getByRole('button', { name: '3s', exact: true }).click();
+  await openDetails(page, 'Advanced settings');
+  await page.getByRole('button', { name: /^5 fps/ }).click();
+  await page.getByRole('button', { name: '240p', exact: true }).click();
+  await page.getByRole('button', { name: 'Create GIF', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'GIF ready', exact: true })).toBeVisible({ timeout: 45000 });
+  const downloadPromise = page.waitForEvent('download');
+  await page.getByRole('link', { name: 'Download GIF', exact: true }).click();
+  const output = testInfo.outputPath('sample-mobile.gif');
+  await (await downloadPromise).saveAs(output);
+  expect((await readFile(output)).subarray(0, 6).toString()).toMatch(/^GIF8[79]a$/);
+  expect(await events(page, 'studio_export_started')).toEqual([
+    expect.objectContaining({ input_source: 'sample_clip' }),
+  ]);
+  expect(await events(page, 'studio_export_succeeded')).toEqual([
+    expect.objectContaining({ input_source: 'sample_clip' }),
+  ]);
+  expect(await events(page, 'studio_download_clicked')).toEqual([
+    expect.objectContaining({ input_source: 'sample_clip' }),
+  ]);
+});
+
+test('sample loading failure offers a retry and records a bounded error', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route('**/samples/video-to-gif/tears-of-steel-sample.webm', (route) => route.fulfill({ status: 503 }));
+  await page.goto('/video-to-gif');
+  const sample = page.getByRole('button', { name: /Try a sample/ });
+  await sample.click();
+  await expect(page.getByRole('alert').filter({ hasText: 'The sample could not load' })).toBeVisible();
+  expect(await events(page, 'studio_sample_failed')).toEqual([{ error_code: 'fetch_failed' }]);
+  expect(await events(page, 'studio_upload_started')).toEqual([]);
+  await page.unroute('**/samples/video-to-gif/tears-of-steel-sample.webm');
+  await sample.click();
+  await expect(page.getByRole('heading', { name: 'Select Your Perfect Moment' })).toBeVisible({ timeout: 15000 });
+});
 
 test('long-source trim supports draft times, precise keys, and bounded navigation on mobile', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });

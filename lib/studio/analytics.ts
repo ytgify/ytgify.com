@@ -5,6 +5,9 @@ export type StudioEventName =
   | 'studio_page_view'
   | 'studio_entry_clicked'
   | 'studio_file_picker_opened'
+  | 'studio_sample_selected'
+  | 'studio_sample_loaded'
+  | 'studio_sample_failed'
   | 'studio_upload_started'
   | 'studio_upload_loaded'
   | 'studio_upload_failed'
@@ -26,6 +29,7 @@ const studioEntryPoints = [
   'settings_guide',
 ] as const;
 export type StudioEntryPoint = (typeof studioEntryPoints)[number];
+export type StudioInputSource = 'user_file' | 'sample_clip';
 
 type StudioEventValue = string | number | boolean | undefined;
 export type StudioEventProperties = Record<string, StudioEventValue>;
@@ -46,6 +50,9 @@ const safeProperties: Record<StudioEventName, readonly string[]> = {
   studio_page_view: ['source_page', 'entry_point'],
   studio_entry_clicked: ['entry_point'],
   studio_file_picker_opened: [],
+  studio_sample_selected: [],
+  studio_sample_loaded: ['file_type', 'source_duration_bucket'],
+  studio_sample_failed: ['error_code'],
   studio_upload_started: ['file_type', 'file_size_bucket'],
   studio_upload_loaded: ['file_type', 'source_duration_bucket'],
   studio_upload_failed: ['error_code', 'file_type'],
@@ -60,6 +67,7 @@ const safeProperties: Record<StudioEventName, readonly string[]> = {
     'output_resolution',
     'output_encoder',
     'captions_enabled',
+    'input_source',
   ],
   studio_export_succeeded: [
     'size_target',
@@ -70,6 +78,7 @@ const safeProperties: Record<StudioEventName, readonly string[]> = {
     'output_encoder',
     'captions_enabled',
     'output_file_size_bucket',
+    'input_source',
   ],
   studio_export_failed: [
     'size_target',
@@ -79,8 +88,9 @@ const safeProperties: Record<StudioEventName, readonly string[]> = {
     'output_resolution',
     'output_encoder',
     'captions_enabled',
+    'input_source',
   ],
-  studio_download_clicked: ['output_file_size_bucket', 'size_target', 'size_target_outcome'],
+  studio_download_clicked: ['output_file_size_bucket', 'size_target', 'size_target_outcome', 'input_source'],
   studio_next_tool_selected: ['next_tool'],
 };
 
@@ -114,6 +124,10 @@ export function sanitizeProperties(
     if (!allowed.has(key) || value === undefined) return safe;
     if (key === 'entry_point') {
       safe[key] = knownEntryPoint(value);
+      return safe;
+    }
+    if (key === 'input_source') {
+      if (value === 'user_file' || value === 'sample_clip') safe[key] = value;
       return safe;
     }
     if (key === 'size_target' && !['auto', 5, 10, 25].includes(value as string | number)) return safe;

@@ -62,6 +62,9 @@ export default function StudioApp() {
               videoRef={studio.videoRef}
               metadata={studio.metadata}
               onFile={studio.handleFile}
+              onSample={studio.loadSample}
+              sampleLoading={studio.sampleLoading}
+              sampleError={studio.sampleError}
               onMetadataLoaded={studio.handleMetadataLoaded}
               onDecodeError={studio.handleDecodeError}
               onReset={studio.resetStudio}
@@ -109,6 +112,7 @@ export default function StudioApp() {
               {studio.displayStep === 'success' && studio.result ? (
                 <SuccessScreen
                   result={studio.result}
+                  inputSource={studio.inputSource}
                   nextTool={studio.nextTool}
                   setNextTool={studio.setNextTool}
                   onBack={studio.successBack}
@@ -118,7 +122,7 @@ export default function StudioApp() {
               ) : null}
               {studio.result && studio.displayStep !== 'success' ? (
                 <div className="mt-4 space-y-2">
-                  <DownloadLink result={studio.result} previous />
+                  <DownloadLink result={studio.result} inputSource={studio.inputSource} previous />
                 </div>
               ) : null}
             </WizardFrame>

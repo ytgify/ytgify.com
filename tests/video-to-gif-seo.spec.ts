@@ -79,7 +79,7 @@ test.describe('public video to GIF launch surface', () => {
       'Help',
     ]);
     await expect(guide.getByRole('listitem')).toHaveCount(3);
-    await expect(page.getByText(/H.264 MP4 or WebM works best/)).toBeVisible();
+    await expect(page.getByText(/H.264 MP4 or WebM works best/).filter({ visible: true })).toBeVisible();
     const limits = guide.getByRole('region', { name: 'Formats & limits' });
     await expect(limits).toContainText('250 MB and 30 minutes');
     await expect(limits).toContainText('Up to 10 seconds');
