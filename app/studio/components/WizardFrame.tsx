@@ -30,7 +30,13 @@ export function WizardFrame({
   );
 }
 
-export function WizardProgress({ currentStep }: { currentStep: StudioWizardStep }) {
+export function WizardProgress({
+  currentStep,
+  mobileLabels = false,
+}: {
+  currentStep: StudioWizardStep;
+  mobileLabels?: boolean;
+}) {
   const currentIndex = wizardSteps.findIndex((item) => item.id === studioPhase(currentStep));
 
   return (
@@ -57,7 +63,10 @@ export function WizardProgress({ currentStep }: { currentStep: StudioWizardStep 
               {isComplete ? '✓' : index + 1}
             </span>
             <span>
-              <span className="block text-sm">{item.label}</span>
+              <span className="block text-sm">
+                {mobileLabels ? <span className="sm:hidden">{['Choose', 'Trim', 'Download'][index]}</span> : null}
+                <span className={mobileLabels ? 'hidden sm:inline' : undefined}>{item.label}</span>
+              </span>
               <span className="mt-0.5 hidden text-[11px] font-normal text-gray-500 sm:block">{item.helper}</span>
             </span>
           </li>

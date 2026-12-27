@@ -1,12 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  studioDurationBucket,
-  studioFileSizeBucket,
-  studioFileTypeBucket,
-  trackStudioEvent,
-} from '@/lib/studio/analytics';
+import { trackStudioEvent } from '@/lib/studio/analytics';
+import type { StudioInputSource } from '@/lib/studio/analytics';
 import { chooseSettingsForTarget, estimateGifSize } from '@/lib/studio/size-target';
 import { validateVideoDuration, validateVideoFile } from '@/lib/studio/file-validation';
 import { outputDescription } from './studio-output-description';
@@ -34,6 +30,8 @@ import { useObjectUrls } from './useObjectUrls';
 import { smallerSettings } from '@/lib/studio/quality-presets';
 import { useStudioEntryAnalytics } from './useStudioEntryAnalytics';
 import { useStudioCaptions } from './useStudioCaptions';
+import { useStudioFileActions } from './useStudioSample';
+import { trackStudioFileFailed, trackStudioFileLoaded, trackStudioFileStarted } from './studio-file-analytics';
 
 export function useStudioController() {
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -41,6 +39,7 @@ export function useStudioController() {
   const abortRef = useRef<AbortController | null>(null);
   const exportRunRef = useRef(0);
   const [status, setStatus] = useState<StudioStatus>('idle');
+  const [inputSource, setInputSource] = useState<StudioInputSource>('user_file');
   const [step, setStep] = useState<StudioWizardStep>('upload');
   const [isDragging, setIsDragging] = useState(false);
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
@@ -68,10 +67,7 @@ export function useStudioController() {
   useEffect(() => {
     if (status !== 'loading-video' || !videoUrl) return undefined;
     const timeoutId = window.setTimeout(() => {
-      trackStudioEvent('studio_upload_failed', {
-        error_code: 'decode_failed',
-        file_type: studioFileTypeBucket(metadata?.type || ''),
-      });
+      trackStudioFileFailed('decode_failed', metadata?.type || '', inputSource);
       setStudioError({
         code: 'decode_failed',
         message: 'The browser could not read that video.',
@@ -79,7 +75,7 @@ export function useStudioController() {
       });
     }, 8000);
     return () => window.clearTimeout(timeoutId);
-  }, [metadata?.type, setStudioError, status, videoUrl]);
+  }, [inputSource, metadata?.type, setStudioError, status, videoUrl]);
 
   const resetStudio = useCallback(() => {
     exportRunRef.current += 1;
@@ -88,6 +84,7 @@ export function useStudioController() {
     revokeVideoUrl();
     revokeResultUrl();
     setStatus('idle');
+    setInputSource('user_file');
     setStep('upload');
     setVideoUrl(null);
     setMetadata(null);
@@ -103,17 +100,12 @@ export function useStudioController() {
   }, [resetCaptions, revokeResultUrl, revokeVideoUrl]);
 
   const handleFile = useCallback(
-    (file: File) => {
+    (file: File, source: StudioInputSource = 'user_file') => {
       const validationError = validateVideoFile(file);
-      trackStudioEvent('studio_upload_started', {
-        file_type: studioFileTypeBucket(file.type),
-        file_size_bucket: studioFileSizeBucket(file.size),
-      });
+      setInputSource(source);
+      trackStudioFileStarted(file, source);
       if (validationError) {
-        trackStudioEvent('studio_upload_failed', {
-          error_code: validationError.code,
-          file_type: studioFileTypeBucket(file.type),
-        });
+        trackStudioFileFailed(validationError.code, file.type, source);
         setStudioError(validationError);
         return;
       }
@@ -131,15 +123,17 @@ export function useStudioController() {
     [createVideoUrl, resetCaptions, revokeResultUrl, setStudioError],
   );
 
+  const { handleUserFile, resetWithSample, loadSample, sampleLoading, sampleError } = useStudioFileActions(
+    handleFile,
+    resetStudio,
+  );
+
   const handleMetadataLoaded = useCallback(() => {
     const video = videoRef.current;
     if (!video || !metadata || status !== 'loading-video' || metadata.duration > 0) return;
     const durationError = validateVideoDuration(video.duration);
     if (durationError) {
-      trackStudioEvent('studio_upload_failed', {
-        error_code: durationError.code,
-        file_type: studioFileTypeBucket(metadata.type),
-      });
+      trackStudioFileFailed(durationError.code, metadata.type, inputSource);
       setStudioError(durationError);
       return;
     }
@@ -147,11 +141,8 @@ export function useStudioController() {
     setTrim(makeTrimSelection(0, Math.min(5, video.duration), video.duration));
     setStep('capture');
     setStatus('editing');
-    trackStudioEvent('studio_upload_loaded', {
-      file_type: studioFileTypeBucket(metadata.type),
-      source_duration_bucket: studioDurationBucket(video.duration),
-    });
-  }, [metadata, setStudioError, status]);
+    trackStudioFileLoaded({ ...metadata, duration: video.duration }, inputSource);
+  }, [inputSource, metadata, setStudioError, status]);
 
   const handleDecodeError = useCallback(() => {
     const decodeError: StudioError = {
@@ -159,12 +150,9 @@ export function useStudioController() {
       message: 'The browser could not decode that video.',
       action: 'Try a different MP4, MOV, or WebM file.',
     };
-    trackStudioEvent('studio_upload_failed', {
-      error_code: decodeError.code,
-      file_type: studioFileTypeBucket(metadata?.type || ''),
-    });
+    trackStudioFileFailed(decodeError.code, metadata?.type || '', inputSource);
     setStudioError(decodeError);
-  }, [metadata?.type, setStudioError]);
+  }, [inputSource, metadata?.type, setStudioError]);
 
   const updateTrim = useCallback(
     (startTime: number, endTime: number) => {
@@ -199,7 +187,7 @@ export function useStudioController() {
     setStatus('exporting');
     setProgress({ stage: 'preparing', percentage: 0, message: 'Preparing export' });
     setError(null);
-    trackExportStarted(metadata, trim, settings, hasCaptionText);
+    trackExportStarted(metadata, trim, settings, hasCaptionText, inputSource);
     try {
       const exported = await exportStudioGif({
         video: videoRef.current,
@@ -216,7 +204,7 @@ export function useStudioController() {
       setSmallerMessage('');
       setStep('success');
       setStatus('complete');
-      trackExportSucceeded(exported, settings, hasCaptionText);
+      trackExportSucceeded(exported, settings, hasCaptionText, inputSource);
     } catch (exportError) {
       if (runId !== exportRunRef.current) return;
       const code = exportError instanceof Error ? exportError.message : 'encoding_failed';
@@ -228,12 +216,12 @@ export function useStudioController() {
         return;
       }
       const studioError = mapExportError(code);
-      trackExportFailed(studioError, trim, settings, hasCaptionText);
+      trackExportFailed(studioError, trim, settings, hasCaptionText, inputSource);
       setStudioError(studioError, 'processing');
     } finally {
       if (runId === exportRunRef.current) abortRef.current = null;
     }
-  }, [canExport, captions, createResultUrl, metadata, setStudioError, settings, trim]);
+  }, [canExport, captions, createResultUrl, inputSource, metadata, setStudioError, settings, trim]);
 
   const sizeEstimate = metadata?.duration && trim ? estimateGifSize(metadata, trim, settings) : null;
   const estimatedSize = sizeEstimate
@@ -255,6 +243,9 @@ export function useStudioController() {
     inputRef,
     videoRef,
     status,
+    inputSource,
+    sampleLoading,
+    sampleError,
     displayStep,
     isDragging,
     videoUrl,
@@ -273,8 +264,9 @@ export function useStudioController() {
     setIsDragging,
     setSettings: updateSettings,
     setNextTool,
-    resetStudio,
-    handleFile,
+    resetStudio: resetWithSample,
+    handleFile: handleUserFile,
+    loadSample,
     handleMetadataLoaded,
     handleDecodeError,
     updateTrim,

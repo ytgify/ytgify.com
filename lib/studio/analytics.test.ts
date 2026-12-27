@@ -45,6 +45,20 @@ describe('Studio analytics privacy', () => {
     ).toEqual({ output_fps: 10, output_encoder: 'gifenc', captions_enabled: true });
   });
 
+  it('separates sample conversions without accepting a private source value', () => {
+    expect(sanitizeProperties('studio_sample_selected', { filename: 'private.mov' })).toEqual({});
+    expect(sanitizeProperties('studio_sample_failed', { error_code: 'fetch_failed', url: 'private.example' })).toEqual({
+      error_code: 'fetch_failed',
+    });
+    expect(sanitizeProperties('studio_export_started', { input_source: 'sample_clip' })).toEqual({
+      input_source: 'sample_clip',
+    });
+    expect(sanitizeProperties('studio_download_clicked', { input_source: 'user_file' })).toEqual({
+      input_source: 'user_file',
+    });
+    expect(sanitizeProperties('studio_download_clicked', { input_source: 'private.mov' })).toEqual({});
+  });
+
   it('dispatches the same sanitized funnel payload to PostHog and GA', () => {
     const posthog = vi.fn();
     const ga = vi.fn();

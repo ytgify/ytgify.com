@@ -76,7 +76,9 @@ for (const viewport of [
     ).not.toContain('PRIVATE');
     await page.getByRole('button', { name: 'Start over', exact: true }).click();
     await expect(source).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Choose video', exact: true })).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: viewport.width < 640 ? 'Choose a video' : 'Choose video', exact: true }),
+    ).toBeVisible();
   });
 }
 

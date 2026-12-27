@@ -1,12 +1,14 @@
 import { formatFileSize } from '@/lib/studio/file-validation';
 import { sizeTargetOutcome } from '@/lib/studio/size-target';
 import { trackStudioEvent } from '@/lib/studio/analytics';
+import type { StudioInputSource } from '@/lib/studio/analytics';
 import type { StudioExportResult } from '@/lib/studio/types';
 import { Disclosure } from './Disclosure';
 import { DownloadLink } from './DownloadLink';
 
 export function SuccessScreen({
   result,
+  inputSource,
   nextTool,
   setNextTool,
   onBack,
@@ -14,6 +16,7 @@ export function SuccessScreen({
   onSmaller,
 }: {
   result: StudioExportResult;
+  inputSource: StudioInputSource;
   nextTool: string;
   setNextTool: (value: string) => void;
   onBack: () => void;
@@ -33,7 +36,7 @@ export function SuccessScreen({
       <p className="text-center text-sm text-gray-300">
         {formatFileSize(result.fileSize)} · {result.width}x{result.height} · {result.duration.toFixed(1)}s
       </p>
-      <DownloadLink result={result} />
+      <DownloadLink result={result} inputSource={inputSource} />
       <div className="grid grid-cols-2 gap-3">
         <button
           type="button"

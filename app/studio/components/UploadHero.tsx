@@ -11,7 +11,8 @@ export function UploadHero() {
         Free Video to GIF Converter
       </h1>
       <p className="mt-3 max-w-2xl text-base leading-7 text-gray-300 sm:text-lg">
-        Trim a moment, add an optional caption, and download your GIF.
+        <span className="sm:hidden">Pick a clip. Trim a moment. Save your GIF.</span>
+        <span className="hidden sm:inline">Trim a moment, add an optional caption, and download your GIF.</span>
       </p>
     </div>
   );
